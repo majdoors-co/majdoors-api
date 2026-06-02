@@ -463,8 +463,8 @@ app.post('/api/bookings', protect, async (req, res) => {
         const customerName = req.body.customerName || req.body.name;
         const customerPhone = req.body.customerPhone || req.body.phone;
         const customerLocation = req.body.customerLocation || req.body.location || req.body.address || req.body.workLocation;
-        if (!customerName || !customerPhone || !customerLocation || !date || !timeSlot) {
-            return res.status(400).json({ success: false, message: 'Name, phone, location, date and time slot are required' });
+        if (!customerName || !customerPhone || !customerLocation || !date || !timeSlot || !workerRole) {
+            return res.status(400).json({ success: false, message: 'Name, phone, location, service, date and time slot are required' });
         }
         const booking = await Booking.create({
             user: req.user._id,
