@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const bookingSchema = new mongoose.Schema({
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    worker: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', required: true },
+    worker: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', default: null },
     workerName: String,
     workerRole: String,
     customerName: { type: String, required: true },
