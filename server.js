@@ -67,8 +67,23 @@ async function ensureDefaultInteriors() {
 
 const app = express();
 const server = http.createServer(app);
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+const corsOptions = {
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+};
 const io = new Server(server, {
-    cors: { origin: process.env.ALLOWED_ORIGINS || '*', methods: ['GET', 'POST'] }
+    cors: { origin: allowedOrigins.length ? allowedOrigins : '*', methods: ['GET', 'POST'] }
 });
 
 const PORT = process.env.PORT || 3000;
@@ -76,14 +91,24 @@ const JWT_SECRET = process.env.JWT_SECRET || 'majdoors_secure_jwt_key_2026_produ
 
 // ===== DATABASE CONNECTION =====
 const connectDB = async () => {
+    const mongoUri = process.env.MONGO_URI || (process.env.NODE_ENV === 'production' ? null : 'mongodb://127.0.0.1:27017/majdoors');
+    if (!mongoUri) {
+        throw new Error('MONGO_URI is required in production');
+    }
+
     try {
-        await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/majdoors', {
-            serverSelectionTimeoutMS: 15000
+        await mongoose.connect(mongoUri, {
+            serverSelectionTimeoutMS: 30000,
+            socketTimeoutMS: 45000
         });
         console.log('✅ MongoDB Connected successfully!');
     } catch (err) {
+        if (process.env.NODE_ENV === 'production') {
+            throw err;
+        }
+
         console.warn('\nMongoDB connection failed:', err.message);
-        console.warn('Starting In-Memory MongoDB Server as a temporary fallback...');
+        console.warn('Starting In-Memory MongoDB Server as a temporary local fallback...');
         try {
             const { MongoMemoryServer } = require('mongodb-memory-server');
             const mongoServer = await MongoMemoryServer.create();
@@ -91,15 +116,35 @@ const connectDB = async () => {
             console.log('✅ In-Memory MongoDB running');
             require('./seed_memory');
         } catch(memErr) {
-            console.error('❌ Failed to start MongoDB:', memErr.message);
+            throw memErr;
         }
     }
 };
-connectDB();
 
-app.use(cors());
+mongoose.connection.on('disconnected', () => console.warn('MongoDB disconnected'));
+mongoose.connection.on('reconnected', () => console.log('MongoDB reconnected'));
+
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '../frontend')));
+
+app.get('/api/health', (req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    res.status(dbConnected ? 200 : 503).json({
+        success: dbConnected,
+        status: dbConnected ? 'ok' : 'database_unavailable'
+    });
+});
+
+app.use('/api', (req, res, next) => {
+    if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({
+            success: false,
+            message: 'Database is reconnecting. Please try again in a few seconds.'
+        });
+    }
+    next();
+});
 
 // ===== HELPERS =====
 const generateToken = (id) => jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
@@ -820,7 +865,17 @@ app.get('/{*path}', (req, res) => {
 });
 
 // ===== START =====
-server.listen(PORT, () => {
-    console.log(`\n🚀 Majdoors Backend running on http://localhost:${PORT}`);
-    console.log(`📂 Frontend served from: ${path.join(__dirname, '../frontend')}\n`);
-});
+const startServer = async () => {
+    try {
+        await connectDB();
+        server.listen(PORT, () => {
+            console.log(`Majdoors Backend running on http://localhost:${PORT}`);
+            console.log(`Frontend served from: ${path.join(__dirname, '../frontend')}`);
+        });
+    } catch (err) {
+        console.error('Failed to start server:', err.message);
+        process.exit(1);
+    }
+};
+
+startServer();
