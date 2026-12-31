@@ -7,7 +7,11 @@ const protect = async (req, res, next) => {
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
         try {
             token = req.headers.authorization.split(' ')[1];
-            const decoded = jwt.verify(token, process.env.JWT_SECRET || 'majdoors_secure_jwt_key_2026_production_x9k2m');
+            const jwtSecret = process.env.JWT_SECRET;
+            if (!jwtSecret) {
+                return res.status(500).json({ success: false, message: 'Server authentication configuration error' });
+            }
+            const decoded = jwt.verify(token, jwtSecret);
             
             req.user = await User.findById(decoded.id).select('-password');
             if (!req.user) {

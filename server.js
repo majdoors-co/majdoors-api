@@ -87,7 +87,10 @@ const io = new Server(server, {
 });
 
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'majdoors_secure_jwt_key_2026_production_x9k2m';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+    throw new Error('JWT_SECRET environment variable is required');
+}
 
 // ===== DATABASE CONNECTION =====
 const connectDB = async () => {
@@ -288,13 +291,6 @@ app.put('/api/admin/change-password', protect, admin, async (req, res) => {
         const token = generateToken(user._id);
         res.json({ success: true, message: 'Credentials updated!', user: { id: user._id, name: user.name, email: user.email, phone: user.phone, role: user.role, token } });
     } catch (err) { res.status(500).json({ success: false, message: 'Server error' }); }
-});
-
-// Image upload endpoint
-app.post('/api/upload', protect, admin, upload.single('image'), (req, res) => {
-    if (!req.file) return res.status(400).json({ success: false, message: 'No image uploaded' });
-    const imageUrl = '/uploads/' + req.file.filename;
-    res.json({ success: true, imageUrl });
 });
 
 // ===============================================

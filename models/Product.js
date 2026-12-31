@@ -8,6 +8,8 @@ const productSchema = new mongoose.Schema({
     priceMax: { type: Number, default: 0, min: 0 },
     oldPrice: { type: Number, required: true, min: 0 },
     discount: { type: String, default: '' },
+    isDeal: { type: Boolean, default: false },
+    discountPercent: { type: Number, default: 0, min: 0, max: 100 },
     stock: { type: Number, required: true, default: 0, min: 0 },
     rating: { type: Number, default: 0, min: 0, max: 5 },
     img: { type: String, required: true },
